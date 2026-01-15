@@ -54,22 +54,24 @@ cp "$rootDir/flake.lock" "$rootDir/flake.lock.generated"
 
 # Rev-only flake and non-flake inputs lock as HEAD and select the same tree.
 # Resolution must preserve the original attributes and any explicitly supplied ref.
+# devenv: the lock entry of a local input does not have rev or narHash.
+# The rev stays in the original attributes, and Nix resolves the input from them on each evaluation.
 jq -e --arg rev "$rev" '
   .nodes.revFlake as $revFlake
   | .nodes.revNonFlake as $revNonFlake
   | .nodes.explicitRef as $explicitRef
   | ($revFlake.locked.ref == "HEAD")
     and ($revNonFlake.locked.ref == "HEAD")
-    and ($revFlake.locked.rev == $rev)
-    and ($revNonFlake.locked.rev == $rev)
-    and ($revFlake.locked.narHash == $revNonFlake.locked.narHash)
-    and ($revFlake.locked.narHash | type == "string" and length > 0)
+    and ($revFlake.locked | has("rev") | not)
+    and ($revNonFlake.locked | has("rev") | not)
+    and ($revFlake.locked | has("narHash") | not)
+    and ($revNonFlake.locked | has("narHash") | not)
     and ($revFlake.original.rev == $rev)
     and ($revNonFlake.original.rev == $rev)
     and ($revFlake.original | has("ref") | not)
     and ($revNonFlake.original | has("ref") | not)
     and ($explicitRef.locked.ref == "refs/heads/master")
-    and ($explicitRef.locked.rev == $rev)
+    and ($explicitRef.locked | has("rev") | not)
     and ($explicitRef.original.ref == "refs/heads/master")
 ' "$rootDir/flake.lock"
 
@@ -96,5 +98,7 @@ cp "$rootDir/flake.lock" "$rootDir/flake.lock.concrete-ref"
 [[ $(nix eval --raw "$rootDir#nonFlakeContents") == "$generatedNonFlakeContents" ]]
 [[ $(nix eval --raw "$rootDir#explicitRefContents") == "$generatedExplicitRefContents" ]]
 
+# devenv: Nix does not reuse the lock entry of a local input.
+# It resolves the inputs again and writes the lock file that it generated first.
 nix flake lock "$rootDir"
-cmp "$rootDir/flake.lock" "$rootDir/flake.lock.concrete-ref"
+cmp "$rootDir/flake.lock" "$rootDir/flake.lock.generated"

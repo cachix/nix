@@ -64,12 +64,11 @@ EOF
 
 nix flake update --flake "path:$subflake" --override-input dep "$depFlakeB"
 
-[[ $(nix eval "path:$subflake#y") = 12 ]]
+# devenv: Nix does not reuse the lock entry of a local input.
+# The next evaluation resolves `dep` from flake.nix again, so the override applies only when it is repeated.
+[[ $(nix eval "path:$subflake#y") = 10 ]]
+[[ $(nix eval "path:$subflake#y" --override-input dep "$depFlakeB") = 12 ]]
 
-# Expect that changes to sub/flake.lock are propagated to the root flake.
-# FIXME: doesn't work at the moment #7730
-[[ $(nix eval "$rootFlake#y") = 6 ]] || true
-
-# This will force refresh flake.lock with changes from sub/flake.lock
+# devenv: for the same reason, the root flake does not get the override from sub/flake.lock.
 nix flake update --flake "$rootFlake"
-[[ $(nix eval "$rootFlake#y") = 6 ]]
+[[ $(nix eval "$rootFlake#y") = 5 ]]

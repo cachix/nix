@@ -109,10 +109,10 @@ expectStderr 0 nix eval --raw "$otherRepo#foo" -vvvvv | grepQuiet "refetching"
 
 [[ $(jq .nodes.root_2.locked.submodules "$otherRepo/flake.lock") == true ]]
 
-# ... but the second call should have 'submodules = true' in flake.lock, so it should not refetch.
+# devenv: Nix fetches a local input again on each evaluation, so the second call also refetches.
 rm -rf "$TEST_HOME/.cache"
 clearStore
-expectStderr 0 nix eval --raw "$otherRepo#foo" -vvvvv | grepQuietInverse "refetching"
+expectStderr 0 nix eval --raw "$otherRepo#foo" -vvvvv | grepQuiet "refetching"
 
 storePath=$(nix eval --raw "$otherRepo#foo")
 [[ -e "$storePath/submodule" ]]

@@ -55,6 +55,8 @@ git -C "$repo" commit -a -m foo
 
 cp "$repo/flake.lock" "$repo/flake.lock.old"
 
-nix flake lock "$repo"
+# devenv: Nix fetches a local input again on each evaluation, also when its lock entry is complete.
+# The repository does not exist, so the command fails and does not change the lock file.
+expectStderr 1 nix flake lock "$repo" | grepQuiet "no-such-path"
 
 cmp "$repo/flake.lock" "$repo/flake.lock.old"

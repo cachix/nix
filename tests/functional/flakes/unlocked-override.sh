@@ -31,14 +31,18 @@ echo 456 > "$flake1Dir"/x.nix
 
 [[ $(nix eval --json "$flake2Dir#x" --override-input flake1 "$TEST_ROOT/flake1") = 456 ]]
 
-# Dirty overrides require --allow-dirty-locks.
-expectStderr 1 nix flake lock "$flake2Dir" --override-input flake1 "$TEST_ROOT/flake1" |
-  grepQuiet "Not writing lock file.*because it has an unlocked input"
+# devenv: Nix fetches a local input again on each evaluation.
+# A dirty local override is thus safe in the lock file and does not require --allow-dirty-locks.
+nix flake lock "$flake2Dir" --override-input flake1 "$TEST_ROOT/flake1"
 
 nix flake lock "$flake2Dir" --override-input flake1 "$TEST_ROOT/flake1" --allow-dirty-locks
 
-# Using a lock file with a dirty lock does not require --allow-dirty-locks, but should print a warning.
-expectStderr 0 nix eval "$flake2Dir#x" |
-  grepQuiet "warning: Lock file entry .* is unlocked"
+# devenv: the lock file does not pin a local input, so there is no warning about an unlocked entry.
+expectStderr 0 nix eval "$flake2Dir#x" --override-input flake1 "$TEST_ROOT/flake1" |
+  grepQuietInverse "warning: Lock file entry .* is unlocked"
 
-[[ $(nix eval "$flake2Dir#x") = 456 ]]
+# devenv: Nix does not reuse the lock entry of a local input.
+# It resolves `flake1` from flake.nix again, so each evaluation must repeat the override.
+expectStderr 1 nix eval "$flake2Dir#x" | grepQuiet "cannot find flake 'flake:flake1'"
+
+[[ $(nix eval "$flake2Dir#x" --override-input flake1 "$TEST_ROOT/flake1") = 456 ]]

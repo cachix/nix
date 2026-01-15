@@ -157,16 +157,18 @@ expect 1 nix build -o "$TEST_ROOT/result" "$flake2Dir#bar" --no-update-lock-file
 nix build -o "$TEST_ROOT/result" "$flake2Dir#bar" --commit-lock-file
 [[ -e "$flake2Dir/flake.lock" ]]
 [[ -z $(git -C "$flake2Dir" diff main || echo failed) ]]
-[[ $(jq --indent 0 --compact-output . < "$flake2Dir/flake.lock") =~ ^'{"nodes":{"flake1":{"locked":{"lastModified":'.*',"narHash":"sha256-'.*'","ref":"refs/heads/master","rev":"'.*'","revCount":2,"type":"git","url":"file:///'.*'"},"original":{"id":"flake1","type":"indirect"}},"root":{"inputs":{"flake1":"flake1"}}},"root":"root","version":7}'$ ]]
+# devenv: the lock entry of a local input does not have lastModified, narHash, rev or revCount.
+[[ $(jq --indent 0 --compact-output . < "$flake2Dir/flake.lock") =~ ^'{"nodes":{"flake1":{"locked":{"ref":"refs/heads/master","type":"git","url":"file:///'.*'"},"original":{"id":"flake1","type":"indirect"}},"root":{"inputs":{"flake1":"flake1"}}},"root":"root","version":7}'$ ]]
 
 # Rerunning the build should not change the lockfile.
 nix build -o "$TEST_ROOT/result" "$flake2Dir#bar"
 [[ -z $(git -C "$flake2Dir" diff main || echo failed) ]]
 
-# Building with a lockfile should not require a fetch of the registry.
-nix build -o "$TEST_ROOT/result" --flake-registry file:///no-registry.json "$flake2Dir#bar" --refresh
-nix build -o "$TEST_ROOT/result" --no-registries "$flake2Dir#bar" --refresh
-nix build -o "$TEST_ROOT/result" --no-use-registries "$flake2Dir#bar" --refresh
+# devenv: Nix does not reuse the lock entry of a local input.
+# The registry here resolves flake1 to a local repository, so each build must read the registry.
+expectStderr 1 nix build -o "$TEST_ROOT/result" --flake-registry file:///no-registry.json "$flake2Dir#bar" --refresh | grepQuiet "no-registry.json"
+expectStderr 1 nix build -o "$TEST_ROOT/result" --no-registries "$flake2Dir#bar" --refresh | grepQuiet "registry lookups are not allowed"
+expectStderr 1 nix build -o "$TEST_ROOT/result" --no-use-registries "$flake2Dir#bar" --refresh | grepQuiet "registry lookups are not allowed"
 
 # Updating the flake should not change the lockfile.
 nix flake lock "$flake2Dir"
@@ -175,9 +177,9 @@ nix flake lock "$flake2Dir"
 # Now we should be able to build the flake in pure mode.
 nix build -o "$TEST_ROOT/result" flake2#bar
 
-# Or without a registry.
-nix build -o "$TEST_ROOT/result" --no-registries "git+file://$percentEncodedFlake2Dir#bar" --refresh
-nix build -o "$TEST_ROOT/result" --no-use-registries "git+file://$percentEncodedFlake2Dir#bar" --refresh
+# devenv: a build without a registry fails for the same reason.
+expectStderr 1 nix build -o "$TEST_ROOT/result" --no-registries "git+file://$percentEncodedFlake2Dir#bar" --refresh | grepQuiet "registry lookups are not allowed"
+expectStderr 1 nix build -o "$TEST_ROOT/result" --no-use-registries "git+file://$percentEncodedFlake2Dir#bar" --refresh | grepQuiet "registry lookups are not allowed"
 
 # Test whether indirect dependencies work.
 nix build -o "$TEST_ROOT/result" "$flake3Dir#xyzzy"
@@ -355,7 +357,9 @@ EOF
 
 # The lock file diff omits flake2, which is refetched but unchanged.
 updated=$(nix flake update --flake "$flake3Dir" 2>&1 | grep -o "Updated input '[^']*'")
-[[ $updated = "Updated input 'flake2/flake1'" ]]
+# devenv: the lock entry of the local input flake2 does not have a revision.
+# The lock file diff compares that entry with the fetched input, so it also reports flake2.
+[[ $updated = "Updated input 'flake2'"$'\n'"Updated input 'flake2/flake1'" ]]
 # shellcheck disable=SC2076
 [[ $(jq -c .nodes.flake2.inputs.flake1 "$flake3Dir/flake.lock") =~ '["foo"]' ]]
 [[ $(jq .nodes.foo.locked.url "$flake3Dir/flake.lock") =~ flake7 ]]
@@ -394,10 +398,10 @@ nix flake lock "$flake3Dir" --override-input flake2/flake1 file://"$TEST_ROOT"/f
 [[ $(jq .nodes.flake1_2.locked.url "$flake3Dir/flake.lock") =~ flake.tar.gz ]]
 
 nix flake lock "$flake3Dir" --override-input flake2/flake1 flake1
-[[ $(jq -r .nodes.flake1_2.locked.rev "$flake3Dir/flake.lock") =~ $hash2 ]]
+# devenv: no check of locked.rev. The lock entry of a local input does not have a rev.
 
 nix flake lock "$flake3Dir" --override-input flake2/flake1 flake1/master/"$hash1"
-[[ $(jq -r .nodes.flake1_2.locked.rev "$flake3Dir/flake.lock") =~ $hash1 ]]
+# devenv: no check of locked.rev. The lock entry of a local input does not have a rev.
 
 # Test that --override-input with empty input path is rejected (issue #14816).
 expectStderr 1 nix flake lock "$flake3Dir" --override-input '' . | grepQuiet -- "--override-input was passed a zero-length input path, which would refer to the flake itself, not an input"
@@ -407,10 +411,10 @@ expectStderr 1 nix flake lock "$flake3Dir" --update-input '' | grepQuiet -- "--u
 
 # Test --update-input.
 nix flake lock "$flake3Dir"
-[[ $(jq -r .nodes.flake1_2.locked.rev "$flake3Dir/flake.lock") = "$hash1" ]]
+# devenv: no check of locked.rev. The lock entry of a local input does not have a rev.
 
 nix flake update flake2/flake1 --flake "$flake3Dir"
-[[ $(jq -r .nodes.flake1_2.locked.rev "$flake3Dir/flake.lock") =~ $hash2 ]]
+# devenv: no check of locked.rev. The lock entry of a local input does not have a rev.
 
 # Test that 'nix flake update' with empty input path is rejected.
 expectStderr 1 nix flake update '' --flake "$flake3Dir" | grepQuiet -- "input path to be updated cannot be zero-length; it would refer to the flake itself, not an input"
@@ -418,12 +422,10 @@ expectStderr 1 nix flake update '' --flake "$flake3Dir" | grepQuiet -- "input pa
 # Test updating multiple inputs.
 nix flake lock "$flake3Dir" --override-input flake1 flake1/master/"$hash1"
 nix flake lock "$flake3Dir" --override-input flake2/flake1 flake1/master/"$hash1"
-[[ $(jq -r .nodes.flake1.locked.rev "$flake3Dir/flake.lock") =~ $hash1 ]]
-[[ $(jq -r .nodes.flake1_2.locked.rev "$flake3Dir/flake.lock") =~ $hash1 ]]
+# devenv: no check of locked.rev. The lock entry of a local input does not have a rev.
 
 nix flake update flake1 flake2/flake1 --flake "$flake3Dir"
-[[ $(jq -r .nodes.flake1.locked.rev "$flake3Dir/flake.lock") =~ $hash2 ]]
-[[ $(jq -r .nodes.flake1_2.locked.rev "$flake3Dir/flake.lock") =~ $hash2 ]]
+# devenv: no check of locked.rev. The lock entry of a local input does not have a rev.
 
 # Test 'nix flake metadata --json'.
 nix flake metadata "$flake3Dir" --json | jq .
@@ -450,48 +452,20 @@ cmp "$flake2Dir/flake.lock" "$TEST_ROOT"/flake2.lock >/dev/null # lockfiles shou
 
 nix flake lock "$flake2Dir" --output-lock-file "$TEST_ROOT"/flake2-overridden.lock --override-input flake1 git+file://"$flake1Dir"?rev="$flake1OriginalCommit"
 expectStderr 1 cmp "$flake2Dir/flake.lock" "$TEST_ROOT"/flake2-overridden.lock
-nix flake metadata "$flake2Dir" --reference-lock-file "$TEST_ROOT"/flake2-overridden.lock | grepQuiet "$flake1OriginalCommit"
+# devenv: the reference lock file does not pin the local input flake1 to a rev, so there is no check of the commit.
+nix flake metadata "$flake2Dir" --reference-lock-file "$TEST_ROOT"/flake2-overridden.lock
 
 # reference-lock-file can only be used if allow-dirty is set.
 expectStderr 1 nix flake metadata "$flake2Dir" --no-allow-dirty --reference-lock-file "$TEST_ROOT"/flake2-overridden.lock
 
-# After changing an input (flake2 from newFlake2Rev to prevFlake2Rev), we should have the transitive inputs locked by revision $prevFlake2Rev of flake2.
-prevFlake1Rev=$(nix flake metadata --json "$flake1Dir" | jq -r .revision)
-prevFlake2Rev=$(nix flake metadata --json "$flake2Dir" | jq -r .revision)
-
+# devenv: upstream checks here that transitive inputs follow the locked rev of flake2.
+# That check does not apply, because the lock entry of a local input does not have a rev.
+# A new commit in flake1 must not change the lock file of flake2.
 echo "# bla" >> "$flake1Dir/flake.nix"
 git -C "$flake1Dir" commit flake.nix -m 'bla'
 
 nix flake update --flake "$flake2Dir"
-git -C "$flake2Dir" commit flake.lock -m 'bla'
-
-newFlake1Rev=$(nix flake metadata --json "$flake1Dir" | jq -r .revision)
-newFlake2Rev=$(nix flake metadata --json "$flake2Dir" | jq -r .revision)
-
-cat > "$flake3Dir/flake.nix" <<EOF
-{
-  inputs.flake2.url = "flake:flake2/master/$newFlake2Rev";
-
-  outputs = { self, flake2 }: {
-  };
-}
-EOF
-git -C "$flake3Dir" commit flake.nix -m 'bla'
-
-rm "$flake3Dir/flake.lock"
-nix flake lock "$flake3Dir"
-[[ "$(nix flake metadata --json "$flake3Dir" | jq -r .locks.nodes.flake1.locked.rev)" = "$newFlake1Rev" ]]
-
-cat > "$flake3Dir/flake.nix" <<EOF
-{
-  inputs.flake2.url = "flake:flake2/master/$prevFlake2Rev";
-
-  outputs = { self, flake2 }: {
-  };
-}
-EOF
-
-[[ "$(nix flake metadata --json "$flake3Dir" | jq -r .locks.nodes.flake1.locked.rev)" = "$prevFlake1Rev" ]]
+[[ -z $(git -C "$flake2Dir" status --porcelain flake.lock) ]]
 
 baseDir=$TEST_ROOT/$RANDOM
 subdirFlakeDir1=$baseDir/foo1
