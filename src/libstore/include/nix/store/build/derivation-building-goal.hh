@@ -59,6 +59,13 @@ private:
 
     std::unique_ptr<MaintainCount<uint64_t>> mcRunningBuilds;
 
+    /**
+     * ID of the most recent build activity.
+     * The BuildLog that owns the activity is destroyed before the goal
+     * reports its failure, so keep the ID and not a pointer.
+     */
+    std::optional<ActivityId> buildActivityId;
+
     std::string key() override;
 
     struct LocalBuildCapability
@@ -66,6 +73,11 @@ private:
         LocalStore & localStore;
         const ExternalBuilder * externalBuilder;
     };
+
+    std::optional<uint64_t> getActivityId() const override
+    {
+        return buildActivityId;
+    }
 
     /**
      * The states.

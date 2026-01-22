@@ -90,6 +90,11 @@ public:
             }
         }
     }
+
+    void logActivityError(ActivityId act, const ErrorInfo & ei) noexcept override
+    {
+        logEI(ei);
+    }
 };
 
 } // namespace nix

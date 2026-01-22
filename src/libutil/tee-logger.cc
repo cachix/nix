@@ -44,6 +44,12 @@ public:
             logger->logEI(ei);
     }
 
+    void logActivityError(ActivityId act, const ErrorInfo & ei) noexcept override
+    {
+        for (auto & logger : loggers)
+            logger->logActivityError(act, ei);
+    }
+
     void startActivity(
         ActivityId act,
         Verbosity lvl,

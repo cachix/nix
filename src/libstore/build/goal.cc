@@ -1,6 +1,7 @@
 #include "nix/store/build/goal.hh"
 #include "nix/store/build/worker.hh"
 #include "nix/store/worker-settings.hh"
+#include "nix/util/logging.hh"
 
 namespace nix {
 
@@ -150,8 +151,19 @@ void Goal::work()
     // expected behavior, not an error.
     if (result == ecFailed) {
         if (auto * failure = buildResult.tryGetFailure()) {
-            if (!preserveFailure && !waiters.empty())
+            auto actId = getActivityId();
+            if (!preserveFailure && !waiters.empty()) {
+                // Log with the build activity as parent, so that log consumers
+                // can associate the error with the build.
+                std::optional<PushActivity> pact;
+                if (actId)
+                    pact.emplace(*actId);
                 logError(failure->info());
+            } else if (actId) {
+                // The designated continuation of this goal, or the caller
+                // of the worker, reports the failure to the user.
+                logger->logActivityError(*actId, failure->info());
+            }
         }
     }
 

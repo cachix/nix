@@ -168,6 +168,16 @@ public:
         logEI(ei);
     }
 
+    /**
+     * Report an error that belongs to activity `act` to consumers of
+     * structured logs.
+     *
+     * The caller also reports the same error through another channel,
+     * for example a thrown exception. Loggers that write for humans
+     * must ignore this call, or the user sees the error twice.
+     */
+    virtual void logActivityError(ActivityId act, const ErrorInfo & ei) noexcept {}
+
     virtual void warn(const std::string & msg) noexcept;
 
     virtual void startActivity(
