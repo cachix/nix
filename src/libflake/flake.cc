@@ -725,7 +725,10 @@ static void computeLocksImpl(
 
                     auto childNode = make_ref<LockedNode>(lockedRef, ref, false, overriddenParentPath);
 
-                    ctx.nodePaths.emplace(childNode, path);
+                    /* `callFlake` takes the subdirectory of a fetched
+                       node from its path, and not from the lock file. */
+                    ctx.nodePaths.emplace(
+                        childNode, lockedRef.subdir.empty() ? path : path / CanonPath(lockedRef.subdir));
 
                     node->inputs.insert_or_assign(id, childNode);
                 }
