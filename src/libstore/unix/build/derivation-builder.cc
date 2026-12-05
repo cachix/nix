@@ -505,8 +505,20 @@ std::optional<Descriptor> DerivationBuilderImpl::startBuild()
 
     buildResult.startTime = time(nullptr);
 
+    /* Keep a slave descriptor open across fork so the master's first read
+       cannot race the child's openSlave(). gVisor can return EIO before any
+       slave has opened, unlike Linux; readLine() then reports this as EOF.
+       https://github.com/google/gvisor/issues/13738
+
+       The child inherits this CLOEXEC descriptor. Close the parent's copy
+       before reading: child exit must still produce EOF, not hang forever. */
+    AutoCloseFD slaveGuard = open(slaveName.c_str(), O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (!slaveGuard)
+        throw SysError("opening pseudoterminal slave before starting builder");
+
     /* Start a child process to build the derivation. */
     startChild();
+    slaveGuard.close();
 
     pid.setSeparatePG(true);
 
