@@ -106,6 +106,7 @@ suites = [
       'fetchMercurial.sh',
       'fetchPath.sh',
       'fetchTree-file.sh',
+      'fetchTree-local.sh',
       'fetchurl.sh',
       'filter-source.sh',
       'fixed-slow-vs-bad.sh',
