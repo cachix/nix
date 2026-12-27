@@ -303,7 +303,9 @@ static void fetchTree(
     if (!state.settings.pureEval && !input.isDirect() && experimentalFeatureSettings.isEnabled(Xp::Flakes))
         input = lookupInRegistries(state.fetchSettings, *state.store, input, fetchers::UseRegistries::Limited).first;
 
-    if (state.settings.pureEval && !input.isLocked(state.fetchSettings)) {
+    // Local lock entries deliberately omit revisions and hashes.
+    const bool allowLocalTree = !params.isFetchGit && state.settings.pureEvalAllowLocalPaths && input.isLocal();
+    if (state.settings.pureEval && !allowLocalTree && !input.isLocked(state.fetchSettings)) {
         if (input.getNarHash())
             warn(
                 "Input '%s' is unlocked (e.g. lacks a Git revision) but is checked by NAR hash. "

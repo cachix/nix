@@ -225,9 +225,9 @@ public:
         "pure-eval-allow-local-paths",
         R"(
           When enabled alongside [`pure-eval`](#conf-pure-eval), allows access to local filesystem paths.
-          Pure evaluation restrictions on impure builtins and locked inputs still apply.
-          This is useful for evaluating local Nix expressions in a controlled environment
-          while maintaining deterministic evaluation semantics.
+          [`fetchTree`](@docroot@/language/builtins.md#builtins-fetchTree) can also read local paths and local Git repositories without a hash or revision.
+          Changes to these inputs can affect evaluation.
+          Restrictions on impure builtins, remote inputs and [`fetchGit`](@docroot@/language/builtins.md#builtins-fetchGit) still apply.
         )"};
 
     Setting<bool> traceImportFromDerivation{
